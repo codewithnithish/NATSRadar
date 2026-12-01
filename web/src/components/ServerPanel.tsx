@@ -4,13 +4,14 @@ import { formatBytes, formatNumber } from "../format";
 
 interface Props {
   connection: ConnectionInfo;
+  active?: boolean;
 }
 
-export function ServerPanel({ connection }: Props) {
+export function ServerPanel({ connection, active = true }: Props) {
   const server = useQuery({
     queryKey: ["server", connection.id],
     queryFn: () => api.serverDetails(connection.id),
-    refetchInterval: 5000,
+    refetchInterval: active ? 5000 : false,
   });
 
   if (server.isPending) {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type ClientInfo } from "../api";
 import { formatBytes, formatNumber } from "../format";
@@ -6,19 +6,33 @@ import { formatBytes, formatNumber } from "../format";
 interface Props {
   connectionId: string;
   initialSubject?: string;
+  subjectRequest?: { subject: string; nonce: number } | null;
+  active?: boolean;
   onClose: () => void;
 }
 
-export function ClientsPanel({ connectionId, initialSubject = "", onClose }: Props) {
+export function ClientsPanel({
+  connectionId,
+  initialSubject = "",
+  subjectRequest,
+  active = true,
+  onClose,
+}: Props) {
   const [subjectFilter, setSubjectFilter] = useState(initialSubject);
   const [activeSubject, setActiveSubject] = useState(initialSubject);
   const [searchTerm, setSearchTerm] = useState("");
   const [showInternal, setShowInternal] = useState(false);
 
+  useEffect(() => {
+    if (!subjectRequest) return;
+    setSubjectFilter(subjectRequest.subject);
+    setActiveSubject(subjectRequest.subject);
+  }, [subjectRequest]);
+
   const clients = useQuery({
     queryKey: ["clients", connectionId, activeSubject],
     queryFn: () => api.clients(connectionId, activeSubject),
-    refetchInterval: 5000,
+    refetchInterval: active ? 5000 : false,
   });
 
   const handleApplyFilter = (e: React.FormEvent) => {
@@ -48,6 +62,8 @@ export function ClientsPanel({ connectionId, initialSubject = "", onClose }: Pro
     const lower = searchTerm.toLowerCase();
     return (
       c.name.toLowerCase().includes(lower) ||
+      (c.account?.toLowerCase().includes(lower) ?? false) ||
+      (c.authorizedUser?.toLowerCase().includes(lower) ?? false) ||
       c.lang.toLowerCase().includes(lower) ||
       c.ip.includes(lower) ||
       c.subscriptions.some((s) => s.toLowerCase().includes(lower))
@@ -157,10 +173,24 @@ export function ClientsPanel({ connectionId, initialSubject = "", onClose }: Pro
               {filtered.map((c) => (
                 <tr key={c.cid}>
                   <td>
-                    <strong>{c.name}</strong>
+                    <strong title={`${c.ip}:${c.port}`}>{c.name}</strong>
+                    {c.hasExplicitName === false && !isClientInternal(c) && (
+                      <span
+                        className="pill muted"
+                        style={{ marginLeft: 6, fontSize: 10, padding: "2px 6px" }}
+                        title="Client connected without setting a NATS connection name (nats.Name)"
+                      >
+                        unnamed
+                      </span>
+                    )}
                     {isClientInternal(c) && (
                       <span className="pill muted" style={{ marginLeft: 6, fontSize: 10, padding: "2px 6px" }}>
                         ⚙️ Internal
+                      </span>
+                    )}
+                    {c.account && c.account !== "$G" && (
+                      <span className="pill muted" style={{ marginLeft: 6, fontSize: 10, padding: "2px 6px" }}>
+                        {c.account}
                       </span>
                     )}
                     <span className="muted small"> (#{c.cid})</span>

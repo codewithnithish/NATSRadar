@@ -6,9 +6,10 @@ import { formatBytes, formatTime } from "../format";
 interface Props {
   connectionId: string;
   readOnly?: boolean;
+  active?: boolean;
 }
 
-export function KVPanel({ connectionId, readOnly }: Props) {
+export function KVPanel({ connectionId, readOnly, active = true }: Props) {
   const queryClient = useQueryClient();
   const [selectedBucket, setSelectedBucket] = useState<string | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -27,14 +28,14 @@ export function KVPanel({ connectionId, readOnly }: Props) {
   const buckets = useQuery({
     queryKey: ["kv_buckets", connectionId],
     queryFn: () => api.listKV(connectionId),
-    refetchInterval: 5000,
+    refetchInterval: active ? 5000 : false,
   });
 
   const keys = useQuery({
     queryKey: ["kv_keys", connectionId, selectedBucket],
     queryFn: () => (selectedBucket ? api.listKVKeys(connectionId, selectedBucket) : Promise.resolve([])),
     enabled: !!selectedBucket,
-    refetchInterval: 4000,
+    refetchInterval: active ? 4000 : false,
   });
 
   const keyDetail = useQuery({

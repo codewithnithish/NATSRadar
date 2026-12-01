@@ -2,7 +2,6 @@ import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type MessageSummary } from "../api";
 import { formatBytes, formatTime } from "../format";
-import { SubjectChips } from "./SubjectChips";
 
 interface Props {
   connectionId: string;
@@ -17,7 +16,7 @@ const PAGE_SIZE = 25;
 
 export function MessagesPanel({ connectionId, stream, firstSeq, lastSeq, onRedrive, onClose }: Props) {
   const [startSeq, setStartSeq] = useState(firstSeq || 1);
-  const [selectedSubject, setSelectedSubject] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<number | null>(null);
   const [subjectFilter, setSubjectFilter] = useState("");
   const [searchFilter, setSearchFilter] = useState("");
   const [startTime, setStartTime] = useState("");
@@ -38,46 +37,23 @@ export function MessagesPanel({ connectionId, stream, firstSeq, lastSeq, onRedri
   const canNext =
     messages.isSuccess && messages.data.length === PAGE_SIZE && startSeq + PAGE_SIZE <= lastSeq;
 
-  // Group messages by subject prefix (same logic as SubjectChips)
-  function getSubjectPrefix(subject: string): string {
-    const parts = subject.split(".");
-    if (parts.includes("*") || parts.includes(">")) {
-      const prefix = parts.filter((p) => p !== "*" && p !== ">").join(".");
-      return prefix === "" ? "__root__" : prefix;
-    }
-    return subject;
-  }
-
-  // Group messages by subject prefix and collect all message data for each group
-  const groupedMessages: Map<string, { subjects: string[]; messages: MessageSummary[] }> = new Map();
-  if (messages.data) {
-    messages.data.forEach((m) => {
-      const prefix = getSubjectPrefix(m.subject);
-      if (!groupedMessages.has(prefix)) {
-        groupedMessages.set(prefix, { subjects: [], messages: [] });
-      }
-      groupedMessages.get(prefix)!.subjects.push(m.subject);
-      groupedMessages.get(prefix)!.messages.push(m);
-    });
-  }
-
   const goPrev = () => {
     const prev = Math.max(firstSeq, startSeq - PAGE_SIZE);
     setStartSeq(prev);
-    setSelectedSubject(null);
+    setExpanded(null);
   };
   const goNext = () => {
     setStartSeq(startSeq + PAGE_SIZE);
-    setSelectedSubject(null);
+    setExpanded(null);
   };
   const goFirst = () => {
     setStartSeq(firstSeq);
-    setSelectedSubject(null);
+    setExpanded(null);
   };
   const goLast = () => {
     const last = Math.max(firstSeq, lastSeq - PAGE_SIZE + 1);
     setStartSeq(last);
-    setSelectedSubject(null);
+    setExpanded(null);
   };
 
   const setRelativeTime = (minutes: number) => {
@@ -203,12 +179,8 @@ export function MessagesPanel({ connectionId, stream, firstSeq, lastSeq, onRedri
                 {messages.data.map((m) => (
                   <Fragment key={m.seq}>
                     <tr
-                      className={selectedSubject === m.subject ? "selected clickable" : "clickable"}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const subject = m.subject;
-                        setSelectedSubject(subject);
-                      }}
+                      className={expanded === m.seq ? "selected clickable" : "clickable"}
+                      onClick={() => setExpanded(expanded === m.seq ? null : m.seq)}
                     >
                       <td className="num">{m.seq}</td>
                       <td>

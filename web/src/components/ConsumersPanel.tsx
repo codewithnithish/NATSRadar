@@ -8,17 +8,18 @@ interface Props {
   connectionId: string;
   stream: string;
   readOnly?: boolean;
+  active?: boolean;
   onClose: () => void;
 }
 
-export function ConsumersPanel({ connectionId, stream, readOnly, onClose }: Props) {
+export function ConsumersPanel({ connectionId, stream, readOnly, active = true, onClose }: Props) {
   const [showCreate, setShowCreate] = useState(false);
   const queryClient = useQueryClient();
 
   const consumers = useQuery({
     queryKey: ["consumers", connectionId, stream],
     queryFn: () => api.consumers(connectionId, stream),
-    refetchInterval: 3000,
+    refetchInterval: active ? 3000 : false,
   });
 
   const del = useMutation({

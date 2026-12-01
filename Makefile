@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 VERSION ?= dev
 
-.PHONY: help nats seed dev-api dev-web web build test vet fmt clean docker-build docker-up docker-down helm-lint helm-package
+.PHONY: help nats seed seed-streams seed-stream dev-api dev-web web build test vet fmt clean docker-build docker-up docker-down helm-lint helm-package
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -11,6 +11,12 @@ nats: ## Run a local NATS server with JetStream (data in .data/nats)
 
 seed: ## Create demo streams, consumers, KV stores and Object stores on local NATS
 	go run ./cmd/natsradar-seed
+
+seed-streams: ## Create multi-subject test streams (for subject chip folding & browsing)
+	go run ./cmd/natsradar-seed -test-streams
+
+seed-stream: ## Create a custom stream (usage: make seed-stream NAME=my_stream SUBJECTS="a.b,c.d")
+	go run ./cmd/natsradar-seed -stream "$(NAME)" -subjects "$(SUBJECTS)"
 
 dev-api: ## Run the Go server on :8080 (serves the last built UI)
 	go run ./cmd/natsradar

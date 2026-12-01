@@ -61,3 +61,33 @@ func TestDetermineAuthType(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveClientName(t *testing.T) {
+	tests := []struct {
+		desc           string
+		name           string
+		nameTag        string
+		mqttClient     string
+		authorizedUser string
+		lang           string
+		cid            uint64
+		wantName       string
+		wantExplicit   bool
+	}{
+		{"explicit name", "orders-service", "tag1", "", "svc", "go", 1, "orders-service", true},
+		{"name tag fallback", "", "edge-worker", "", "svc", "go", 2, "edge-worker", true},
+		{"mqtt client fallback", "", "", "sensor-42", "", "mqtt", 3, "sensor-42", true},
+		{"authorized user fallback", "", "", "", "billing-user", "python", 4, "billing-user", true},
+		{"lang fallback instead of IP", "", "", "", "", "go", 5, "go-client", false},
+		{"cid fallback when empty", "", "", "", "", "", 9, "client-9", false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.desc, func(t *testing.T) {
+			gotName, gotExplicit := resolveClientName(tc.name, tc.nameTag, tc.mqttClient, tc.authorizedUser, tc.lang, tc.cid)
+			if gotName != tc.wantName || gotExplicit != tc.wantExplicit {
+				t.Fatalf("resolveClientName() = (%q, %v), want (%q, %v)", gotName, gotExplicit, tc.wantName, tc.wantExplicit)
+			}
+		})
+	}
+}

@@ -612,6 +612,9 @@ func (e *Entry) GetServerDetails(ctx context.Context) (*ServerDetails, error) {
 type ClientInfo struct {
 	CID                   uint64   `json:"cid"`
 	Name                  string   `json:"name"`
+	HasExplicitName       bool     `json:"hasExplicitName,omitempty"`
+	Account               string   `json:"account,omitempty"`
+	AuthorizedUser        string   `json:"authorizedUser,omitempty"`
 	Lang                  string   `json:"lang"`
 	Version               string   `json:"version"`
 	IP                    string   `json:"ip"`
@@ -632,6 +635,10 @@ type sysConnzResponse struct {
 		Connections []struct {
 			CID               uint64   `json:"cid"`
 			Name              string   `json:"name"`
+			NameTag           string   `json:"name_tag"`
+			AuthorizedUser    string   `json:"authorized_user"`
+			Account           string   `json:"account"`
+			MQTTClient        string   `json:"mqtt_client"`
 			Lang              string   `json:"lang"`
 			Version           string   `json:"version"`
 			IP                string   `json:"ip"`
@@ -644,6 +651,18 @@ type sysConnzResponse struct {
 			SubscriptionsList []string `json:"subscriptions_list"`
 		} `json:"connections"`
 	} `json:"data"`
+}
+
+func resolveClientName(name, nameTag, mqttClient, authorizedUser, lang string, cid uint64) (string, bool) {
+	for _, candidate := range []string{name, nameTag, mqttClient, authorizedUser} {
+		if s := strings.TrimSpace(candidate); s != "" {
+			return s, true
+		}
+	}
+	if l := strings.TrimSpace(lang); l != "" {
+		return fmt.Sprintf("%s-client", l), false
+	}
+	return fmt.Sprintf("client-%d", cid), false
 }
 
 // ListClients queries NATS for connected clients and their active subscriptions.
@@ -680,12 +699,9 @@ func (e *Entry) ListClients(ctx context.Context, subjectFilter string) ([]Client
 			continue
 		}
 
-		name := c.Name
-		if name == "" {
-			name = fmt.Sprintf("%s:%d", c.IP, c.Port)
-		}
+		name, hasExplicitName := resolveClientName(c.Name, c.NameTag, c.MQTTClient, c.AuthorizedUser, c.Lang, c.CID)
 
-		lowerName := strings.ToLower(c.Name)
+		lowerName := strings.ToLower(name)
 		isInternal := lowerName == "natsradar" || lowerName == "natscope" ||
 			strings.HasPrefix(lowerName, "natsradar-") || strings.HasPrefix(lowerName, "natscope-")
 		kind := "client"
@@ -696,6 +712,9 @@ func (e *Entry) ListClients(ctx context.Context, subjectFilter string) ([]Client
 		clients = append(clients, ClientInfo{
 			CID:                   c.CID,
 			Name:                  name,
+			HasExplicitName:       hasExplicitName,
+			Account:               c.Account,
+			AuthorizedUser:        c.AuthorizedUser,
 			Lang:                  c.Lang,
 			Version:               c.Version,
 			IP:                    c.IP,

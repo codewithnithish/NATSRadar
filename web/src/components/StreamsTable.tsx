@@ -2,69 +2,12 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type ConnectionInfo } from "../api";
 import { formatBytes, formatNumber, formatTime, lagLevel } from "../format";
-
-const CHIP_COLLAPSE_THRESHOLD = 3; // show this many chips before folding
-
-function SubjectChips({
-  subjects,
-  onClick,
-}: {
-  subjects: string[];
-  onClick?: (e: React.MouseEvent) => void;
-}) {
-  const [expanded, setExpanded] = useState(false);
-
-  if (subjects.length === 0) {
-    return <span className="muted small">—</span>;
-  }
-
-  const needsFold = subjects.length > CHIP_COLLAPSE_THRESHOLD;
-  const visible = needsFold && !expanded ? subjects.slice(0, CHIP_COLLAPSE_THRESHOLD) : subjects;
-  const hiddenCount = subjects.length - CHIP_COLLAPSE_THRESHOLD;
-
-  return (
-    <div
-      style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}
-      onClick={onClick}
-    >
-      {visible.map((sub) => (
-        <code
-          key={sub}
-          className="chip"
-          style={{
-            fontSize: 11,
-            padding: "2px 7px",
-            borderRadius: 4,
-            whiteSpace: "nowrap",
-            maxWidth: 220,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-          }}
-          title={sub}
-        >
-          {sub}
-        </code>
-      ))}
-      {needsFold && (
-        <button
-          className="btn small"
-          style={{ fontSize: 11, padding: "2px 8px", lineHeight: 1.4 }}
-          title={expanded ? "Show fewer subjects" : `Show all ${subjects.length} subjects`}
-          onClick={(e) => {
-            e.stopPropagation();
-            setExpanded((v) => !v);
-          }}
-        >
-          {expanded ? "▲ less" : `+${hiddenCount} more`}
-        </button>
-      )}
-    </div>
-  );
-}
+import { SubjectChips } from "./SubjectChips";
 
 interface Props {
   connection: ConnectionInfo;
   selectedStream: string | null;
+  active?: boolean;
   onSelectStream: (name: string) => void;
   onBrowseStream?: (stream: { name: string; firstSeq: number; lastSeq: number }) => void;
   onTailSubject?: (subject: string) => void;
@@ -75,6 +18,7 @@ interface Props {
 export function StreamsTable({
   connection,
   selectedStream,
+  active = true,
   onSelectStream,
   onBrowseStream,
   onTailSubject,
@@ -87,7 +31,7 @@ export function StreamsTable({
   const streams = useQuery({
     queryKey: ["streams", connection.id],
     queryFn: () => api.streams(connection.id),
-    refetchInterval: 3000,
+    refetchInterval: active ? 3000 : false,
   });
 
   const purge = useMutation({

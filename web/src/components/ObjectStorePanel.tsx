@@ -6,9 +6,10 @@ import { formatBytes, formatTime } from "../format";
 interface Props {
   connectionId: string;
   readOnly?: boolean;
+  active?: boolean;
 }
 
-export function ObjectStorePanel({ connectionId, readOnly }: Props) {
+export function ObjectStorePanel({ connectionId, readOnly, active = true }: Props) {
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedBucket, setSelectedBucket] = useState<string | null>(null);
@@ -22,7 +23,7 @@ export function ObjectStorePanel({ connectionId, readOnly }: Props) {
   const buckets = useQuery({
     queryKey: ["object_buckets", connectionId],
     queryFn: () => api.listObjects(connectionId),
-    refetchInterval: 5000,
+    refetchInterval: active ? 5000 : false,
   });
 
   const files = useQuery({
@@ -30,7 +31,7 @@ export function ObjectStorePanel({ connectionId, readOnly }: Props) {
     queryFn: () =>
       selectedBucket ? api.listObjectFiles(connectionId, selectedBucket) : Promise.resolve([]),
     enabled: !!selectedBucket,
-    refetchInterval: 4000,
+    refetchInterval: active ? 4000 : false,
   });
 
   const createBucket = useMutation({
