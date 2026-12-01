@@ -3,6 +3,65 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type ConnectionInfo } from "../api";
 import { formatBytes, formatNumber, formatTime, lagLevel } from "../format";
 
+const CHIP_COLLAPSE_THRESHOLD = 3; // show this many chips before folding
+
+function SubjectChips({
+  subjects,
+  onClick,
+}: {
+  subjects: string[];
+  onClick?: (e: React.MouseEvent) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  if (subjects.length === 0) {
+    return <span className="muted small">—</span>;
+  }
+
+  const needsFold = subjects.length > CHIP_COLLAPSE_THRESHOLD;
+  const visible = needsFold && !expanded ? subjects.slice(0, CHIP_COLLAPSE_THRESHOLD) : subjects;
+  const hiddenCount = subjects.length - CHIP_COLLAPSE_THRESHOLD;
+
+  return (
+    <div
+      style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}
+      onClick={onClick}
+    >
+      {visible.map((sub) => (
+        <code
+          key={sub}
+          className="chip"
+          style={{
+            fontSize: 11,
+            padding: "2px 7px",
+            borderRadius: 4,
+            whiteSpace: "nowrap",
+            maxWidth: 220,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+          title={sub}
+        >
+          {sub}
+        </code>
+      ))}
+      {needsFold && (
+        <button
+          className="btn small"
+          style={{ fontSize: 11, padding: "2px 8px", lineHeight: 1.4 }}
+          title={expanded ? "Show fewer subjects" : `Show all ${subjects.length} subjects`}
+          onClick={(e) => {
+            e.stopPropagation();
+            setExpanded((v) => !v);
+          }}
+        >
+          {expanded ? "▲ less" : `+${hiddenCount} more`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 interface Props {
   connection: ConnectionInfo;
   selectedStream: string | null;
@@ -170,12 +229,8 @@ export function StreamsTable({
                       )}
                     </div>
                   </td>
-                  <td>
-                    {s.subjects.map((sub) => (
-                      <code key={sub} className="chip">
-                        {sub}
-                      </code>
-                    ))}
+                  <td onClick={(e) => e.stopPropagation()}>
+                    <SubjectChips subjects={s.subjects} />
                   </td>
                   <td className="num">{formatNumber(s.messages)}</td>
                   <td className="num">{formatBytes(s.bytes)}</td>
