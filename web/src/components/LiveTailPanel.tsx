@@ -5,12 +5,13 @@ import { formatBytes, formatTime } from "../format";
 interface Props {
   connectionId: string;
   initialSubject?: string;
+  tailRequest?: { subject: string; nonce: number } | null;
   onClose: () => void;
 }
 
 const MAX_BUFFER = 200;
 
-export function LiveTailPanel({ connectionId, initialSubject = ">", onClose }: Props) {
+export function LiveTailPanel({ connectionId, initialSubject = ">", tailRequest, onClose }: Props) {
   const [subject, setSubject] = useState(initialSubject);
   const [activeSubject, setActiveSubject] = useState(initialSubject);
   const [isTailing, setIsTailing] = useState(true);
@@ -21,6 +22,16 @@ export function LiveTailPanel({ connectionId, initialSubject = ">", onClose }: P
   const [status, setStatus] = useState<"connecting" | "live" | "paused" | "stopped" | "error">("connecting");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [autoScroll, setAutoScroll] = useState(true);
+
+  useEffect(() => {
+    if (!tailRequest) return;
+    setSubject(tailRequest.subject);
+    setActiveSubject(tailRequest.subject);
+    setIsTailing(true);
+    setIsPaused(false);
+    setMessages([]);
+    setExpanded(null);
+  }, [tailRequest]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const eventSourceRef = useRef<EventSource | null>(null);

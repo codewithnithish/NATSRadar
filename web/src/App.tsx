@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type MessageSummary } from "./api";
 import { ConnectionBar } from "./components/ConnectionBar";
@@ -6,7 +6,7 @@ import { StreamsTable } from "./components/StreamsTable";
 import { ConsumersPanel } from "./components/ConsumersPanel";
 import { MessagesPanel } from "./components/MessagesPanel";
 import { LiveTailPanel } from "./components/LiveTailPanel";
-import { PublishModal } from "./components/PublishModal";
+import { PublishModal, type RedriveRequest } from "./components/PublishModal";
 import { ClientsPanel } from "./components/ClientsPanel";
 import { LeafNodesPanel } from "./components/LeafNodesPanel";
 import { CreateStreamModal } from "./components/CreateStreamModal";
@@ -15,29 +15,51 @@ import { KVPanel } from "./components/KVPanel";
 import { ObjectStorePanel } from "./components/ObjectStorePanel";
 import { LoginModal } from "./components/LoginModal";
 
+type TabId = "jetstream" | "core" | "reqrep" | "kv" | "objects" | "server";
+
+const VALID_TABS: TabId[] = ["jetstream", "core", "reqrep", "kv", "objects", "server"];
+
+function readSavedTab(): TabId {
+  const saved = sessionStorage.getItem("natsradar_active_tab");
+  if (saved && VALID_TABS.includes(saved as TabId)) {
+    return saved as TabId;
+  }
+  return "jetstream";
+}
+
 export default function App() {
   const queryClient = useQueryClient();
-  const [connectionId, setConnectionId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<
-    "jetstream" | "core" | "reqrep" | "kv" | "objects" | "server"
-  >("jetstream");
+  const [connectionId, setConnectionId] = useState<string | null>(() =>
+    sessionStorage.getItem("natsradar_connection_id"),
+  );
+  const [activeTab, setActiveTab] = useState<TabId>(readSavedTab);
   const [stream, setStream] = useState<string | null>(null);
   const [browseStream, setBrowseStream] = useState<{
     name: string;
     firstSeq: number;
     lastSeq: number;
   } | null>(null);
-  const [tailSubject, setTailSubject] = useState<string | null>(null);
-  const [publisherSubject, setPublisherSubject] = useState<string | null>(null);
-  const [publisherPayload, setPublisherPayload] = useState<string | undefined>(undefined);
-  const [publisherHeaders, setPublisherHeaders] = useState<Record<string, string> | undefined>(
-    undefined,
-  );
-  const [clientsSubject, setClientsSubject] = useState<string | null>(null);
+  const nonceRef = useRef(0);
+  const nextNonce = () => ++nonceRef.current;
+  const [tailRequest, setTailRequest] = useState<{ subject: string; nonce: number } | null>(null);
+  const [redriveRequest, setRedriveRequest] = useState<RedriveRequest | null>(null);
+  const [clientsRequest, setClientsRequest] = useState<{ subject: string; nonce: number } | null>(null);
   const [showClientsPanel, setShowClientsPanel] = useState(true);
   const [showLeafNodesPanel, setShowLeafNodesPanel] = useState(true);
   const [showLiveTailPanel, setShowLiveTailPanel] = useState(true);
   const [creatingStream, setCreatingStream] = useState(false);
+
+  useEffect(() => {
+    sessionStorage.setItem("natsradar_active_tab", activeTab);
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (connectionId) {
+      sessionStorage.setItem("natsradar_connection_id", connectionId);
+    } else {
+      sessionStorage.removeItem("natsradar_connection_id");
+    }
+  }, [connectionId]);
 
   // Theme Switcher
   const [theme, setTheme] = useState<"dark" | "light">(() => {
@@ -82,18 +104,21 @@ export default function App() {
       setConnectionId(list[0]?.id ?? null);
       setStream(null);
       setBrowseStream(null);
-      setTailSubject(null);
-      setPublisherSubject(null);
-      setClientsSubject(null);
+      setTailRequest(null);
+      setRedriveRequest(null);
+      setClientsRequest(null);
     }
   }, [connections.data, connectionId]);
 
   const current = connections.data?.find((c) => c.id === connectionId) ?? null;
 
   const handleRedrive = (msg: MessageSummary) => {
-    setPublisherSubject(msg.subject);
-    setPublisherPayload(msg.data);
-    setPublisherHeaders(msg.headers);
+    setRedriveRequest({
+      subject: msg.subject,
+      payload: msg.data,
+      headers: msg.headers,
+      nonce: nextNonce(),
+    });
     setActiveTab("reqrep");
   };
 
@@ -129,9 +154,9 @@ export default function App() {
             setConnectionId(id);
             setStream(null);
             setBrowseStream(null);
-            setTailSubject(null);
-            setPublisherSubject(null);
-            setClientsSubject(null);
+            setTailRequest(null);
+            setRedriveRequest(null);
+            setClientsRequest(null);
           }}
         />
 
@@ -196,8 +221,10 @@ export default function App() {
               <button
                 className={`nav-tab ${activeTab === "core" ? "active" : ""}`}
                 onClick={() => {
-                  setShowClientsPanel(true);
-                  setShowLiveTailPanel(true);
+                  if (!showClientsPanel && !showLeafNodesPanel && !showLiveTailPanel) {
+                    setShowClientsPanel(true);
+                    setShowLiveTailPanel(true);
+                  }
                   setActiveTab("core");
                 }}
               >
@@ -205,12 +232,7 @@ export default function App() {
               </button>
               <button
                 className={`nav-tab ${activeTab === "reqrep" ? "active" : ""}`}
-                onClick={() => {
-                  setPublisherSubject(null);
-                  setPublisherPayload(undefined);
-                  setPublisherHeaders(undefined);
-                  setActiveTab("reqrep");
-                }}
+                onClick={() => setActiveTab("reqrep")}
               >
                 ✉️ Request / Reply
               </button>
@@ -234,20 +256,21 @@ export default function App() {
               </button>
             </nav>
 
-            {activeTab === "jetstream" && (
-              <>
+            <div key={current.id}>
+              <div style={{ display: activeTab === "jetstream" ? undefined : "none" }}>
                 <StreamsTable
                   connection={current}
                   selectedStream={stream}
+                  active={activeTab === "jetstream"}
                   onSelectStream={setStream}
                   onBrowseStream={setBrowseStream}
                   onTailSubject={(sub) => {
-                    setTailSubject(sub);
+                    setTailRequest({ subject: sub, nonce: nextNonce() });
                     setShowLiveTailPanel(true);
                     setActiveTab("core");
                   }}
                   onViewClients={(sub) => {
-                    setClientsSubject(sub);
+                    setClientsRequest({ subject: sub, nonce: nextNonce() });
                     setShowClientsPanel(true);
                     setActiveTab("core");
                   }}
@@ -265,6 +288,7 @@ export default function App() {
                 )}
                 {browseStream && (
                   <MessagesPanel
+                    key={browseStream.name}
                     connectionId={current.id}
                     stream={browseStream.name}
                     firstSeq={browseStream.firstSeq}
@@ -278,14 +302,13 @@ export default function App() {
                     connectionId={current.id}
                     stream={stream}
                     readOnly={current.readOnly}
+                    active={activeTab === "jetstream"}
                     onClose={() => setStream(null)}
                   />
                 )}
-              </>
-            )}
+              </div>
 
-            {activeTab === "core" && (
-              <>
+              <div style={{ display: activeTab === "core" ? undefined : "none" }}>
                 {(!showClientsPanel || !showLeafNodesPanel || !showLiveTailPanel) && (
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 16 }}>
                     {!showClientsPanel && (
@@ -317,9 +340,10 @@ export default function App() {
                 {showClientsPanel && (
                   <ClientsPanel
                     connectionId={current.id}
-                    initialSubject={clientsSubject || ""}
+                    subjectRequest={clientsRequest}
+                    active={activeTab === "core"}
                     onClose={() => {
-                      setClientsSubject(null);
+                      setClientsRequest(null);
                       setShowClientsPanel(false);
                       if (!showLiveTailPanel && !showLeafNodesPanel) {
                         setActiveTab("jetstream");
@@ -330,6 +354,7 @@ export default function App() {
                 {showLeafNodesPanel && (
                   <LeafNodesPanel
                     connectionId={current.id}
+                    active={activeTab === "core"}
                     onClose={() => {
                       setShowLeafNodesPanel(false);
                       if (!showClientsPanel && !showLiveTailPanel) {
@@ -341,9 +366,9 @@ export default function App() {
                 {showLiveTailPanel && (
                   <LiveTailPanel
                     connectionId={current.id}
-                    initialSubject={tailSubject || ">"}
+                    tailRequest={tailRequest}
                     onClose={() => {
-                      setTailSubject(null);
+                      setTailRequest(null);
                       setShowLiveTailPanel(false);
                       if (!showClientsPanel && !showLeafNodesPanel) {
                         setActiveTab("jetstream");
@@ -351,33 +376,36 @@ export default function App() {
                     }}
                   />
                 )}
-              </>
-            )}
+              </div>
 
-            {activeTab === "reqrep" && (
-              <PublishModal
-                connection={current}
-                initialSubject={publisherSubject || ""}
-                initialPayload={publisherPayload}
-                initialHeaders={publisherHeaders}
-                onClose={() => {
-                  setPublisherSubject(null);
-                  setPublisherPayload(undefined);
-                  setPublisherHeaders(undefined);
-                  setActiveTab("jetstream");
-                }}
-              />
-            )}
+              <div style={{ display: activeTab === "reqrep" ? undefined : "none" }}>
+                <PublishModal
+                  connection={current}
+                  redriveRequest={redriveRequest}
+                  onClose={() => setActiveTab("jetstream")}
+                />
+              </div>
 
-            {activeTab === "kv" && (
-              <KVPanel connectionId={current.id} readOnly={current.readOnly} />
-            )}
+              <div style={{ display: activeTab === "kv" ? undefined : "none" }}>
+                <KVPanel
+                  connectionId={current.id}
+                  readOnly={current.readOnly}
+                  active={activeTab === "kv"}
+                />
+              </div>
 
-            {activeTab === "objects" && (
-              <ObjectStorePanel connectionId={current.id} readOnly={current.readOnly} />
-            )}
+              <div style={{ display: activeTab === "objects" ? undefined : "none" }}>
+                <ObjectStorePanel
+                  connectionId={current.id}
+                  readOnly={current.readOnly}
+                  active={activeTab === "objects"}
+                />
+              </div>
 
-            {activeTab === "server" && <ServerPanel connection={current} />}
+              <div style={{ display: activeTab === "server" ? undefined : "none" }}>
+                <ServerPanel connection={current} active={activeTab === "server"} />
+              </div>
+            </div>
           </>
         )}
       </main>

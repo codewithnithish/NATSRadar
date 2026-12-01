@@ -1,12 +1,20 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type ConnectionInfo, type RequestResult, ApiError } from "../api";
 import { formatBytes } from "../format";
+
+export interface RedriveRequest {
+  subject: string;
+  payload: string;
+  headers?: Record<string, string>;
+  nonce: number;
+}
 
 interface Props {
   connection: ConnectionInfo;
   initialSubject?: string;
   initialPayload?: string;
   initialHeaders?: Record<string, string>;
+  redriveRequest?: RedriveRequest | null;
   onClose: () => void;
 }
 
@@ -15,6 +23,7 @@ export function PublishModal({
   initialSubject = "",
   initialPayload,
   initialHeaders,
+  redriveRequest,
   onClose,
 }: Props) {
   const [mode, setMode] = useState<"publish" | "request">("publish");
@@ -31,6 +40,21 @@ export function PublishModal({
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [response, setResponse] = useState<RequestResult | null>(null);
+
+  useEffect(() => {
+    if (!redriveRequest) return;
+    setMode("publish");
+    setSubject(redriveRequest.subject);
+    setPayload(redriveRequest.payload);
+    setHeaders(
+      redriveRequest.headers
+        ? Object.entries(redriveRequest.headers).map(([key, value]) => ({ key, value }))
+        : [],
+    );
+    setError(null);
+    setSuccessMsg(null);
+    setResponse(null);
+  }, [redriveRequest]);
 
   const addHeader = () => {
     setHeaders([...headers, { key: "", value: "" }]);

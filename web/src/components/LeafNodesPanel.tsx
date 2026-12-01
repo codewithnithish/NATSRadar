@@ -5,16 +5,17 @@ import { formatBytes, formatNumber } from "../format";
 
 interface Props {
   connectionId: string;
+  active?: boolean;
   onClose: () => void;
 }
 
-export function LeafNodesPanel({ connectionId, onClose }: Props) {
+export function LeafNodesPanel({ connectionId, active = true, onClose }: Props) {
   const [searchTerm, setSearchTerm] = useState("");
 
   const leafQuery = useQuery({
     queryKey: ["leafNodes", connectionId],
     queryFn: () => api.leafNodes(connectionId),
-    refetchInterval: 5000,
+    refetchInterval: active ? 5000 : false,
   });
 
   const leafs = leafQuery.data?.leafs ?? [];

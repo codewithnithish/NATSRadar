@@ -206,6 +206,9 @@ export interface RequestResult {
 export interface ClientInfo {
   cid: number;
   name: string;
+  hasExplicitName?: boolean;
+  account?: string;
+  authorizedUser?: string;
   lang: string;
   version: string;
   ip: string;

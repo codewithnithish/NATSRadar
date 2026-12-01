@@ -2,10 +2,12 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type ConnectionInfo } from "../api";
 import { formatBytes, formatNumber, formatTime, lagLevel } from "../format";
+import { SubjectChips } from "./SubjectChips";
 
 interface Props {
   connection: ConnectionInfo;
   selectedStream: string | null;
+  active?: boolean;
   onSelectStream: (name: string) => void;
   onBrowseStream?: (stream: { name: string; firstSeq: number; lastSeq: number }) => void;
   onTailSubject?: (subject: string) => void;
@@ -16,6 +18,7 @@ interface Props {
 export function StreamsTable({
   connection,
   selectedStream,
+  active = true,
   onSelectStream,
   onBrowseStream,
   onTailSubject,
@@ -28,7 +31,7 @@ export function StreamsTable({
   const streams = useQuery({
     queryKey: ["streams", connection.id],
     queryFn: () => api.streams(connection.id),
-    refetchInterval: 3000,
+    refetchInterval: active ? 3000 : false,
   });
 
   const purge = useMutation({
@@ -170,12 +173,8 @@ export function StreamsTable({
                       )}
                     </div>
                   </td>
-                  <td>
-                    {s.subjects.map((sub) => (
-                      <code key={sub} className="chip">
-                        {sub}
-                      </code>
-                    ))}
+                  <td onClick={(e) => e.stopPropagation()}>
+                    <SubjectChips subjects={s.subjects} />
                   </td>
                   <td className="num">{formatNumber(s.messages)}</td>
                   <td className="num">{formatBytes(s.bytes)}</td>
